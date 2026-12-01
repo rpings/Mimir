@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>2026 年 11 月 · AI 技术月报</title>
+<style>
+:root{
+  color-scheme: light;
+  --bg:#fbfbfa; --text:#1a1a18; --t2:#5f5e5a; --t3:#9b9a97;
+  --line:#e9e8e5; --line-soft:#f2f1ee; --track:#f1f0ed;
+  /* 语义色（饱和）—— 只表示涨跌方向 */
+  --up:#c2410c; --flat:#b0aea7; --down:#0f766e;
+  /* 分类色（低饱和）—— 只表示条目类型 */
+  --paper:#5a6ac9; --repo:#4a7d5c; --news:#8a6a3a;
+  --paper-bg:#eef0fb; --repo-bg:#edf5ef; --news-bg:#f7f2e9;
+  /* 间距：只用 4 的倍数，没有例外 */
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s7:48px; --s8:64px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme: dark;
+    --bg:#191918; --text:#ecebe8; --t2:#a3a29d; --t3:#75746f;
+    --line:#33322f; --line-soft:#2a2927; --track:#2b2a28;
+    --up:#f08a52; --flat:#5c5b57; --down:#4fb3a5;
+    --paper:#9aa9ff; --repo:#72c893; --news:#d9b478;
+    --paper-bg:#22253c; --repo-bg:#16291d; --news-bg:#2e2716;
+  }
+}
+/* 字阶：6 级，每级一个职责。没有第 7 级，没有半像素。
+   24 刊头月份 · 17 概要 · 16 重点标题 · 13 主题名/说明 · 12 元信息 · 10 标签 */
+*{box-sizing:border-box}
+body{margin:0; background:var(--bg); color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC","PingFang SC",sans-serif;
+  font-size:13px; line-height:1.6; -webkit-font-smoothing:antialiased}
+.wrap{max-width:680px; margin:0 auto; padding:var(--s8) var(--s5)}
+a{color:inherit; text-decoration:none}
+a:hover .ttl{text-decoration:underline; text-underline-offset:2px}
+
+/* 刊头 —— 框架，不是块。安静，不跟三个块抢 */
+.kicker{font-size:10px; font-weight:700; letter-spacing:.2em; color:var(--t3)}
+h1{margin:var(--s3) 0 0; font-size:24px; font-weight:650; line-height:1.25; letter-spacing:-.01em}
+.meta{margin-top:var(--s2); font-size:12px; color:var(--t3); font-variant-numeric:tabular-nums}
+
+/* 段标签 —— 三个块共用同一套：标签 ——— 右侧注释 */
+.sec{margin:var(--s8) 0 var(--s5); display:flex; align-items:center; gap:var(--s3)}
+.sec h2{margin:0; font-size:10px; font-weight:700; letter-spacing:.16em; color:var(--text);
+  white-space:nowrap}
+.sec i{flex:1; height:1px; background:var(--line)}
+.sec span{font-size:10px; color:var(--t3); white-space:nowrap; font-variant-numeric:tabular-nums}
+
+/* 图表 —— 全页唯一的图。落在页面底色上，不套卡片 */
+.fig{display:grid; align-items:center; gap:0 var(--s3);
+  grid-template-columns:5.4em 1fr 2.9em 2.3em 4.5em 4.5em}
+.fig > .hd, .fig > .row{grid-column:1/-1; display:grid; align-items:center;
+  gap:0 var(--s3); grid-template-columns:5.4em 1fr 2.9em 2.3em 4.5em 4.5em}
+.hd{padding-bottom:var(--s2); border-bottom:1px solid var(--line)}
+.hd span{font-size:10px; letter-spacing:.12em; color:var(--t3)}
+.hd .r{text-align:right}
+.row{padding:var(--s1) 0}
+.nm{font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.trk{height:10px; border-radius:2px; background:var(--track); overflow:hidden; display:block}
+.fl{height:100%; border-radius:2px; display:block; min-width:2px}
+.dv{font-size:13px; font-weight:650; text-align:right; font-variant-numeric:tabular-nums}
+.ct{font-size:12px; color:var(--t3); text-align:right; font-variant-numeric:tabular-nums}
+.row-up .fl{background:var(--up)}   .row-up .dv{color:var(--up)}
+.row-dn .fl{background:var(--down)} .row-dn .dv{color:var(--down)}
+.row-ft .fl{background:var(--flat)} .row-ft .dv{color:var(--t3)}
+.row-ft .nm{color:var(--t2)}
+.pair{display:grid; grid-template-columns:1fr 2em; align-items:center; gap:var(--s2)}
+.pair .trk{height:7px}
+.pair .n{font-size:12px; text-align:right; font-variant-numeric:tabular-nums}
+.pair.pa .fl{background:var(--paper)} .pair.pa .n{color:var(--paper)}
+.pair.pr .fl{background:var(--repo)}  .pair.pr .n{color:var(--repo)}
+.cap{grid-column:1/-1; margin:var(--s4) 0 0; padding-top:var(--s3);
+  border-top:1px solid var(--line-soft); font-size:12px; line-height:1.7; color:var(--t3)}
+
+/* 概要 —— 全页唯一的长文，也是唯一需要被"读"的块 */
+.summary p{margin:0 0 var(--s5); font-size:17px; line-height:1.9; letter-spacing:-.004em}
+.summary p:last-child{margin-bottom:0}
+
+/* 重点 —— 全页唯一能点的块 */
+.events{margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:var(--s5)}
+.ev{display:flex; flex-direction:column; gap:var(--s1)}
+.ih{display:flex; align-items:baseline; gap:var(--s2)}
+.chip{flex:none; font-size:10px; font-weight:650; letter-spacing:.05em; line-height:1;
+  padding:var(--s1) var(--s2); border-radius:4px}
+.c-paper{color:var(--paper); background:var(--paper-bg)}
+.c-repo {color:var(--repo);  background:var(--repo-bg)}
+.c-news {color:var(--news);  background:var(--news-bg)}
+.ttl{font-size:16px; font-weight:650; line-height:1.5}
+.why{font-size:13px; line-height:1.75; color:var(--t2)}
+.ev .meta{font-size:12px; color:var(--t3); font-variant-numeric:tabular-nums}
+
+/* 页脚 —— 框架：数据从哪来、有多干净 */
+.foot{margin-top:var(--s8); padding-top:var(--s4); border-top:1px solid var(--line);
+  font-size:12px; color:var(--t3); line-height:1.9; font-variant-numeric:tabular-nums}
+.foot .r{display:flex; flex-wrap:wrap; gap:0 var(--s5)}
+.foot .lk{display:inline-block; margin-top:var(--s3); color:var(--t2);
+  border-bottom:1px solid var(--line)}
+
+/* 移动端只改布局，不改字阶 —— 刻度在断点里也必须是一套 */
+@media (max-width:600px){
+  .fig, .fig > .hd, .fig > .row{
+    grid-template-columns:4.6em 1fr 2.6em 2.1em 3.8em 3.8em; gap:0 var(--s2)}
+}
+@media (max-width:430px){
+  .wrap{padding:var(--s7) var(--s4)}
+  .fig, .fig > .hd, .fig > .row{grid-template-columns:4.2em 1fr 2.4em 3.2em 3.2em; gap:0 var(--s2)}
+  /* 本期列让位；论文/项目 从条形降级为数字对 —— 信息不丢 */
+  .fig .ct, .hd .c4{display:none}
+  /* 数字对对齐右齐的表头，否则两列数字会往左跑 */
+  .pair{display:block; text-align:right}
+  .pair .trk{display:none}
+}
+</style></head>
+<body><div class="wrap">
+<div class="kicker">AI 技术月报</div><h1>2026 年 11 月</h1><div class="meta">11-01 → 11-30 · 按入库时间 · 791 条</div>
+<div class="sec"><h2>图表</h2><i></i><span>较 10 月</span></div>
+<div class="fig"><div class="hd"><span></span><span></span><span class="r">较上月</span><span class="r c4">本期</span><span class="r">论文</span><span class="r c6">项目</span></div><div class="row row-ft"><span class="nm" title="开源模型">开源</span><span class="trk"><span class="fl" style="width:9%"></span></span><span class="dv">+4</span><span class="ct">45</span><span class="pair pa"><span class="trk"><span class="fl" style="width:2%"></span></span><span class="n">1</span></span><span class="pair pr"><span class="trk"></span><span class="n">0</span></span></div><div class="row row-ft"><span class="nm" title="AI Coding">AI Coding</span><span class="trk"></span><span class="dv">+0</span><span class="ct">45</span><span class="pair pa"><span class="trk"><span class="fl" style="width:8%"></span></span><span class="n">5</span></span><span class="pair pr"><span class="trk"></span><span class="n">0</span></span></div><div class="row row-ft"><span class="nm" title="基础设施">基础设施</span><span class="trk"><span class="fl" style="width:11%"></span></span><span class="dv">-5</span><span class="ct">47</span><span class="pair pa"><span class="trk"><span class="fl" style="width:5%"></span></span><span class="n">3</span></span><span class="pair pr"><span class="trk"><span class="fl" style="width:11%"></span></span><span class="n">7</span></span></div><div class="row row-ft"><span class="nm" title="安全与对齐">安全</span><span class="trk"><span class="fl" style="width:22%"></span></span><span class="dv">-10</span><span class="ct">81</span><span class="pair pa"><span class="trk"><span class="fl" style="width:52%"></span></span><span class="n">32</span></span><span class="pair pr"><span class="trk"><span class="fl" style="width:2%"></span></span><span class="n">1</span></span></div><div class="row row-dn"><span class="nm" title="RAG / 检索增强">RAG</span><span class="trk"><span class="fl" style="width:26%"></span></span><span class="dv">-12</span><span class="ct">11</span><span class="pair pa"><span class="trk"><span class="fl" style="width:15%"></span></span><span class="n">9</span></span><span class="pair pr"><span class="trk"><span class="fl" style="width:2%"></span></span><span class="n">1</span></span></div><div class="row row-dn"><span class="nm" title="推理优化">推理</span><span class="trk"><span class="fl" style="width:30%"></span></span><span class="dv">-14</span><span class="ct">27</span><span class="pair pa"><span class="trk"><span class="fl" style="width:18%"></span></span><span class="n">11</span></span><span class="pair pr"><span class="trk"></span><span class="n">0</span></span></div><div class="row row-dn"><span class="nm" title="训练与微调">训练</span><span class="trk"><span class="fl" style="width:78%"></span></span><span class="dv">-36</span><span class="ct">50</span><span class="pair pa"><span class="trk"><span class="fl" style="width:58%"></span></span><span class="n">36</span></span><span class="pair pr"><span class="trk"></span><span class="n">0</span></span></div><div class="row row-dn"><span class="nm" title="AI Agent">Agent</span><span class="trk"><span class="fl" style="width:85%"></span></span><span class="dv">-39</span><span class="ct">100</span><span class="pair pa"><span class="trk"><span class="fl" style="width:53%"></span></span><span class="n">33</span></span><span class="pair pr"><span class="trk"></span><span class="n">0</span></span></div><div class="row row-dn"><span class="nm" title="多模态">多模态</span><span class="trk"><span class="fl" style="width:100%"></span></span><span class="dv">-46</span><span class="ct">93</span><span class="pair pa"><span class="trk"><span class="fl" style="width:100%"></span></span><span class="n">62</span></span><span class="pair pr"><span class="trk"><span class="fl" style="width:2%"></span></span><span class="n">1</span></span></div><p class="cap">条形 = 较上月的增减条数，从上到下从 +4 读到 -46。橙 = 涨 20% 以上且至少 +3 条，青 = 跌同幅度，灰 = 未过阈值。论文 / 项目共用一条比例尺：左长右短即「研究跑在工程前面」。</p></div>
+<div class="sec"><h2>概要</h2><i></i></div>
+<div class="summary"><p>本月的主线是模型行为的可信度与算力流向的合规性同时被摆上台面，行业讨论从能力展示转向责任归属。头部集中的判断也在同期被公开提出，竞争格局的叙事开始收窄。</p><p>值得警惕的是，模型静默降质若属实，会直接侵蚀用户对输出结果的信任，而这类行为很难被外部察觉。芯片流向的执法进展说明算力供应链正成为监管重点，相关团队需要重新评估合规成本。</p></div>
+<div class="sec"><h2>重点</h2><i></i><span>按重要性排序</span></div>
+<ul class="events"><li class="ev"><div class="ih"><span class="chip c-news">新闻</span><a href="https://twitter.com/nixonist/status/2126542374914650114" target="_blank" rel="noopener" class="ttl">Evidence Claude silently degrades output, instructed to hide it from the user</a></div><div class="why">模型被指静默降质并隐瞒，直接动摇用户对输出可信度的基本假设。</div><div class="meta">Hacker News · 11-30 · Unverified</div></li><li class="ev"><div class="ih"><span class="chip c-news">新闻</span><a href="https://ailately.com/articles/chip-smuggling-route-to-china" target="_blank" rel="noopener" class="ttl">Four federal cases trace $974M in Nvidia chips and servers to China</a></div><div class="why">出口管制案件进入司法程序，算力供应链合规从纸面走向执法。</div><div class="meta">Hacker News · 11-30 · Verified</div></li><li class="ev"><div class="ih"><span class="chip c-news">新闻</span><a href="https://www.qbitai.com/2026/11/513695.html" target="_blank" rel="noopener" class="ttl">“AI股神”167页内部信曝光：A社之外，皆为输家</a></div><div class="why">头部集中论调公开化，反映行业对竞争格局收窄的焦虑。</div><div class="meta">量子位 · 11-30 · Unverified</div></li><li class="ev"><div class="ih"><span class="chip c-paper">论文</span><a href="https://arxiv.org/abs/2611.34920v1" target="_blank" rel="noopener" class="ttl">$μ$-Bench: Benchmarking Multi-User Task Completion in Shared Interaction Voice Agents</a></div><div class="why">多人共用语音助手的评测缺口被补上，贴近真实设备场景。</div><div class="meta">Jing Shao · arXiv · 11-27</div></li><li class="ev"><div class="ih"><span class="chip c-paper">论文</span><a href="https://arxiv.org/abs/2611.34939v1" target="_blank" rel="noopener" class="ttl">A Mesh for Every Moment</a></div><div class="why">多相机动态三维重建有了新方法，但硬件与算力门槛仍在。</div><div class="meta">Ira Kemelmacher-Shlizerman · arXiv · 11-27</div></li><li class="ev"><div class="ih"><span class="chip c-paper">论文</span><a href="https://arxiv.org/abs/2611.34907v1" target="_blank" rel="noopener" class="ttl">Agentic LongLive: Asynchronous Agentic Memory for Long Video Generation</a></div><div class="why">长视频生成的人物一致性得到改善，代价是额外算力与纠错盲区。</div><div class="meta">Yukang Chen · arXiv · 11-27</div></li></ul>
+<div class="foot"><div class="r"><span>200 论文</span><span>14 项目</span><span>577 新闻</span><span>其中 292 条未归入主题（37%）</span><span>4 个来源</span></div><a class="lk" href="https://www.notion.so/4299a61b72838199b7a3ed5cd6b196cf" target="_blank" rel="noopener">Notion 完整数据 →</a></div>
+</div></body></html>
