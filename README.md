@@ -41,6 +41,32 @@ Downloads new content from all sources, deduplicates against existing Notion ent
 
 Use `--dry-run` to preview what would be collected without writing anything.
 
+### 论文摘要格式
+
+每篇论文生成四个字段，写入 Notion 时同时落到卡片属性与页面正文：
+
+| 字段 | 内容 | 用途 |
+|------|------|------|
+| `headline` | ≤22 字完整短句，说清这篇论文做了什么或发现了什么 | 卡片首行、页面提示框标题 |
+| `summary` | 1–2 句自然中文，30–55 字（硬上限 60 字），不以「作者」开头 | 卡片预览（`Overview` 属性）、页面提示框正文 |
+| `points` | 2–4 条 20–55 字要点 | 页面「关键细节」列表，也合并写入 `Innovation` 兼容旧视图 |
+| `significance` | ≤45 字：谁用得上 / 作者承认的局限 | 页面「谁用得上 / 局限」，也写入 `Significance` |
+
+页面正文还包含一行元信息（作者 · 发表日期 · 原文链接）与折叠的「英文摘要」。旧数据库首次写入前会自动补齐 `Headline` 属性。
+
+### 刷新已有论文摘要
+
+旧摘要可以按当前 prompt 与正文节选重新生成：
+
+```bash
+python scripts/refresh_paper_summaries.py                          # 预览最近 30 天 10 篇，不写入
+python scripts/refresh_paper_summaries.py --limit 30               # 预览 30 篇
+python scripts/refresh_paper_summaries.py --since 2026-11-25 --limit 0 --topic "AI Agent"
+python scripts/refresh_paper_summaries.py --since 1970-01-01 --limit 0 --apply   # 全部旧论文，确认后写入
+```
+
+默认跳过已有 `Headline` 的页面（视为已刷新），加 `--force` 可重新生成；`--apply` 会在终端确认，非交互环境需额外加 `--yes`。只更新摘要相关属性，不动状态、主题和日期。
+
 ### setup
 
 Creates the required Notion databases (Entries DB and Reports DB) with the correct schema under the specified parent page. Run once after initial configuration.

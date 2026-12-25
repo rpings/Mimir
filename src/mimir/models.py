@@ -32,9 +32,11 @@ class EnrichedEntry(RawEntry):
     topic: str = ""
     priority: str = "medium"
     # Paper
+    headline: str = ""
     overview: str = ""
     innovation: str = ""
     significance: str = ""
+    points: list[str] = field(default_factory=list)
     authors: str = ""
     venue: str = ""
     # Repo
@@ -45,20 +47,16 @@ class EnrichedEntry(RawEntry):
     verification: str = ""
 
     def page_body(self) -> str:
-        """Build page content for Notion (shown as Gallery card preview)."""
+        """Plain-text fallback body; papers render as structured blocks instead."""
         if self.entry_type == EntryType.PAPER:
-            parts = []
-            if self.overview:
-                parts.append(f"## 概述\n{self.overview}")
-            if self.innovation:
-                parts.append(f"## 创新点\n{self.innovation}")
+            parts = [p for p in (self.headline, self.overview) if p]
+            parts.extend(self.points)
             if self.significance:
-                parts.append(f"## 为什么重要\n{self.significance}")
+                parts.append(self.significance)
             return "\n\n".join(parts)
-        elif self.entry_type == EntryType.REPO:
+        if self.entry_type == EntryType.REPO:
             return self.use_case or ""
-        else:
-            return self.key_point or ""
+        return self.key_point or ""
 
 
 @dataclass

@@ -13,7 +13,7 @@ import httpx
 
 from mimir import config as config_module
 from mimir.enrich import Enricher
-from mimir.notion import NotionStore
+from mimir.notion import NotionStore, repair_database
 from mimir.sources.arxiv import fetch_arxiv
 from mimir.sources.github import fetch_github_trending
 from mimir.sources.hackernews import fetch_hackernews
@@ -109,6 +109,12 @@ async def _cmd_collect(cfg, *, dry_run: bool = False) -> int:
     # ── 4. Write to Notion ──
     print("\n─ 写入 Notion ─")
     t2 = time.monotonic()
+    try:
+        repair_database(cfg.notion.token, cfg.notion.entries_db_id)
+    except Exception as exc:
+        logging.getLogger(__name__).warning(
+            "schema repair failed (new properties may be rejected): %s", exc,
+        )
     created = store.insert_entries(enriched)
     print(f"  created: {created} pages ({time.monotonic() - t2:.1f}s)")
 
