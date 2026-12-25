@@ -105,6 +105,134 @@ def _topic_label(topic_id: str) -> str:
     return mapping.get(topic_id, "行业动态")
 
 
+def _rt(
+    content: str,
+    *,
+    bold: bool = False,
+    link: str | None = None,
+    color: str | None = None,
+) -> dict[str, Any]:
+    text: dict[str, Any] = {"content": content[:2000]}
+    if link:
+        text["link"] = {"url": link}
+    item: dict[str, Any] = {"type": "text", "text": text}
+    annotations: dict[str, Any] = {}
+    if bold:
+        annotations["bold"] = True
+    if color:
+        annotations["color"] = color
+    if annotations:
+        item["annotations"] = annotations
+    return item
+
+
+def _rt_chunks(content: str, chunk: int = 1900) -> list[dict[str, Any]]:
+    return [_rt(content[i : i + chunk]) for i in range(0, len(content), chunk)] or [_rt("")]
+
+
+def _paragraph(content: str) -> dict[str, Any]:
+    return {"object": "block", "type": "paragraph", "paragraph": {"rich_text": _rt_chunks(content)}}
+
+
+def _heading(content: str) -> dict[str, Any]:
+    return {"object": "block", "type": "heading_2", "heading_2": {"rich_text": [_rt(content)]}}
+
+
+def paper_summary_properties(entry: EnrichedEntry) -> dict[str, Any]:
+    """Paper summary fields only, so refreshes never touch Status/Topic/dates."""
+    props: dict[str, Any] = {}
+    headline = entry.headline.strip()
+    overview = entry.overview.strip()
+    card = "\n".join(p for p in (headline, overview) if p)
+    if card:
+        props["Overview"] = {"rich_text": [{"text": {"content": card[:500]}}]}
+    if headline:
+        props["Headline"] = {"rich_text": [{"text": {"content": headline[:200]}}]}
+    innovation = entry.innovation.strip() or "\n".join(entry.points)
+    if innovation:
+        props["Innovation"] = {"rich_text": [{"text": {"content": innovation[:500]}}]}
+    if entry.significance.strip():
+        props["Significance"] = {
+            "rich_text": [{"text": {"content": entry.significance.strip()[:300]}}]
+        }
+    return props
+
+
+def _paper_blocks(entry: EnrichedEntry) -> list[dict[str, Any]]:
+    blocks: list[dict[str, Any]] = []
+    headline = entry.headline.strip()
+    overview = entry.overview.strip()
+    callout_rt: list[dict[str, Any]] = []
+    if headline:
+        callout_rt.append(_rt(headline, bold=True))
+    if overview:
+        if callout_rt:
+            callout_rt.append(_rt("\n\n"))
+        callout_rt.extend(_rt_chunks(overview))
+    if callout_rt:
+        blocks.append({
+            "object": "block",
+            "type": "callout",
+            "callout": {"rich_text": callout_rt, "icon": {"type": "emoji", "emoji": "💡"}},
+        })
+
+    points = [p.strip() for p in entry.points if p.strip()]
+    if not points and entry.innovation.strip():
+        points = [line.strip() for line in entry.innovation.splitlines() if line.strip()]
+    if points:
+        blocks.append(_heading("关键细节"))
+        for point in points:
+            blocks.append({
+                "object": "block",
+                "type": "bulleted_list_item",
+                "bulleted_list_item": {"rich_text": _rt_chunks(point)},
+            })
+
+    if entry.significance.strip():
+        blocks.append(_heading("谁用得上 / 局限"))
+        blocks.append(_paragraph(entry.significance.strip()))
+
+    meta: list[dict[str, Any]] = []
+
+    def add_sep() -> None:
+        if meta:
+            meta.append(_rt(" · ", color="gray"))
+
+    if entry.authors.strip():
+        add_sep()
+        meta.append(_rt(f"作者：{entry.authors.strip()[:300]}", color="gray"))
+    if entry.published:
+        add_sep()
+        meta.append(_rt(f"发表：{entry.published.strftime('%Y-%m-%d')}", color="gray"))
+    if entry.link:
+        add_sep()
+        meta.append(_rt("原文链接", link=entry.link, color="blue"))
+
+    if meta:
+        blocks.append({"object": "block", "type": "divider", "divider": {}})
+        blocks.append({"object": "block", "type": "paragraph", "paragraph": {"rich_text": meta}})
+
+    abstract = entry.summary.strip()
+    if abstract:
+        blocks.append({
+            "object": "block",
+            "type": "toggle",
+            "toggle": {
+                "rich_text": [_rt("英文摘要")],
+                "children": [_paragraph(abstract)],
+            },
+        })
+    return blocks
+
+
+def entry_blocks(entry: EnrichedEntry) -> list[dict[str, Any]]:
+    """Build page content; papers get headed sections, other types a paragraph."""
+    if entry.entry_type == EntryType.PAPER:
+        return _paper_blocks(entry)
+    body = entry.page_body().strip()
+    return [_paragraph(body)] if body else []
+
+
 class NotionStore:
     """Read and write entries in a Notion database (2025 API)."""
 
@@ -207,12 +335,7 @@ class NotionStore:
 
         # Paper-specific
         if entry.entry_type == EntryType.PAPER:
-            if entry.overview:
-                props["Overview"] = {"rich_text": [{"text": {"content": entry.overview[:500]}}]}
-            if entry.innovation:
-                props["Innovation"] = {"rich_text": [{"text": {"content": entry.innovation[:500]}}]}
-            if entry.significance:
-                props["Significance"] = {"rich_text": [{"text": {"content": entry.significance[:300]}}]}
+            props.update(paper_summary_properties(entry))
             if entry.authors:
                 props["Authors"] = {"rich_text": [{"text": {"content": entry.authors[:300]}}]}
             if entry.venue:
@@ -230,15 +353,7 @@ class NotionStore:
             if entry.verification:
                 props["Verification"] = {"select": {"name": _verification_label(entry.verification)}}
 
-        # Page content for Gallery preview
-        children = None
-        body = entry.page_body()
-        if body:
-            children = [{
-                "object": "block",
-                "type": "paragraph",
-                "paragraph": {"rich_text": [{"text": {"content": body[:2000]}}]},
-            }]
+        children = entry_blocks(entry) or None
 
         params: dict[str, Any] = {
             "parent": {"database_id": self._db_id},
@@ -293,6 +408,7 @@ def _entries_props() -> dict[str, Any]:
             {"name": "已归档", "color": "gray"},
         ]}},
         "Overview": {"rich_text": {}},
+        "Headline": {"rich_text": {}},
         "Innovation": {"rich_text": {}},
         "Significance": {"rich_text": {}},
         "Authors": {"rich_text": {}},
