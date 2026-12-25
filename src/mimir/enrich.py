@@ -8,11 +8,13 @@ import logging
 import re
 from typing import Any
 
+import httpx
 from litellm import completion
 
 from mimir.config import LLMConfig
 from mimir.models import EnrichedEntry, EntryType, RawEntry
 from mimir.prompts import PROMPTS
+from mimir.sources.arxiv import arxiv_id, fetch_paper_text
 from mimir.taxonomy import topic_ids
 
 log = logging.getLogger(__name__)
@@ -54,9 +56,12 @@ def _validate(data: dict[str, Any], entry_type: EntryType) -> dict[str, Any]:
     }
 
     if entry_type == EntryType.PAPER:
-        result["overview"] = str(data.get("overview", "")).strip()[:300]
-        result["innovation"] = str(data.get("innovation", "")).strip()[:300]
-        result["significance"] = str(data.get("significance", "")).strip()[:200]
+        # Prompt caps are 22/110/55/45; the extra headroom absorbs small overruns.
+        result["headline"] = str(data.get("headline", "")).strip()[:40]
+        summary = data.get("summary") or data.get("overview") or ""
+        result["overview"] = str(summary).strip()[:170]
+        result["points"] = _clean_points(data.get("points"))
+        result["significance"] = str(data.get("significance", "")).strip()[:90]
     elif entry_type == EntryType.REPO:
         result["use_case"] = str(data.get("use_case", "")).strip()[:300]
     elif entry_type == EntryType.NEWS:
@@ -83,13 +88,34 @@ def _valid_verification(v: Any) -> str:
     return v if v in valid else "unverified"
 
 
-def _entry_body(entry: RawEntry) -> str:
+def _clean_points(value: Any, *, limit: int = 4, item_limit: int = 100) -> list[str]:
+    if isinstance(value, str):
+        raw = value.splitlines()
+    elif isinstance(value, list):
+        raw = [str(item) for item in value]
+    else:
+        return []
+    points: list[str] = []
+    for item in raw:
+        # Models sometimes return "- point" or "1. point" despite JSON arrays.
+        text = re.sub(r"^\s*(?:[-•*]|\d+[.)、])\s*", "", item).strip()
+        if not text:
+            continue
+        points.append(text[:item_limit])
+        if len(points) == limit:
+            break
+    return points
+
+
+def _entry_body(entry: RawEntry, fulltext: str = "") -> str:
     parts = [f"Title: {entry.title}"]
     if entry.summary:
         # arXiv abstracts run to ~1,500 chars; 800 cut off the results, which
         # the prompt asks the model to cite.
         parts.append(f"Summary: {entry.summary[:2000]}")
-    return "\n".join(parts)
+    if fulltext:
+        parts.append(f"Paper excerpts (may be truncated):\n{fulltext}")
+    return "\n\n".join(parts)
 
 
 class Enricher:
@@ -106,7 +132,7 @@ class Enricher:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": body},
             ],
-            "temperature": 0.1,
+            "temperature": 0.4,
             "response_format": {"type": "json_object"},
             "api_key": self._cfg.api_key,
         }
@@ -127,8 +153,19 @@ class Enricher:
         content = response.choices[0].message.content or ""
         return _validate(_parse_response(content), entry_type)
 
-    async def process(self, entry: RawEntry) -> EnrichedEntry:
-        body = _entry_body(entry)
+    async def _paper_text(self, entry: RawEntry, client: httpx.AsyncClient | None) -> str:
+        if entry.entry_type != EntryType.PAPER or not arxiv_id(entry.link):
+            return ""
+        if client is not None:
+            return await fetch_paper_text(entry.link, client=client)
+        async with httpx.AsyncClient() as own_client:
+            return await fetch_paper_text(entry.link, client=own_client)
+
+    async def process(
+        self, entry: RawEntry, *, client: httpx.AsyncClient | None = None,
+    ) -> EnrichedEntry:
+        fulltext = await self._paper_text(entry, client)
+        body = _entry_body(entry, fulltext)
         result = await asyncio.to_thread(self._call, entry.entry_type, body)
         log.debug("processed: %s → [%s]", entry.title[:40], result["topic"])
         # Source-provided data (not from LLM)
@@ -136,14 +173,17 @@ class Enricher:
         venue = "arXiv" if entry.source.startswith("arxiv") else ""
         stars = entry.extra.get("stars", 0)
 
+        points = result.get("points", [])
         return EnrichedEntry(
             title=entry.title, link=entry.link, summary=entry.summary,
             published=entry.published, source=entry.source,
             entry_type=entry.entry_type,
             topic=result["topic"], priority=result["priority"],
+            headline=result.get("headline", ""),
             overview=result.get("overview", ""),
-            innovation=result.get("innovation", ""),
+            innovation="\n".join(points),
             significance=result.get("significance", ""),
+            points=points,
             authors=authors,
             venue=venue,
             use_case=result.get("use_case", ""),
@@ -158,10 +198,10 @@ class Enricher:
         sem = asyncio.Semaphore(concurrency)
         out: list[EnrichedEntry] = []
 
-        async def _one(entry: RawEntry) -> None:
+        async def _one(entry: RawEntry, client: httpx.AsyncClient) -> None:
             async with sem:
                 try:
-                    result = await self.process(entry)
+                    result = await self.process(entry, client=client)
                     out.append(result)
                 except Exception as exc:
                     log.warning("enrich failed for %s: %s", entry.link[:60], exc)
@@ -172,5 +212,6 @@ class Enricher:
                         priority="medium",
                     ))
 
-        await asyncio.gather(*(_one(e) for e in entries))
+        async with httpx.AsyncClient() as client:
+            await asyncio.gather(*(_one(e, client) for e in entries))
         return out
